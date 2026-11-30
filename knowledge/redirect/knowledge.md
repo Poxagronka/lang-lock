@@ -42,3 +42,12 @@
 ## Test tooling (2026-10-21)
 
 - The cmux in-app browser is WKWebView. It runs no Chrome extensions. Use Playwright Chromium (`scripts/browser.mjs`) for live checks.
+
+## Sticky cookie bounces to a sibling locale host (2026-11-30)
+
+- A site kept a sticky language cookie (`ru`). A `pl.` page, target `en`: the extension went to the apex, the apex answered 302 to `ru.`, and the extension then went back to the apex, to `ru.` again, and only then to `en.`. That was 3 extension redirects.
+- The bounce landed on another locale subdomain, so the per-origin `sessionStorage` `tried` list did not see it.
+- The hreflang `en` URL was equal to the `x-default` URL. That URL lets the site choose the language, so a sticky cookie can bounce it. Now such a hreflang target goes after the token and the locale hosts (`content.js`).
+- `en.` forwarded cross-host to the apex and set the language cookie on the way. `firstReachable` returned the apex and lost that hop. Now a locale host that forwards to another host is navigated itself (`lib.js`).
+- Verification: unit test in `test/lib.test.js`, failed before the fix and passes after it. Live run (Playwright Chromium, target `en`, cookie `ru` set): exactly one extension redirect, to the `en.` host. Final page `lang=en`.
+- Not fixed: the tab guard is still per origin. The error-page undo in `background.js` compares origins, so it will not undo when the candidate host differs from the landing host.
