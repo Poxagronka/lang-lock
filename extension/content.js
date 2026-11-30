@@ -40,12 +40,16 @@
   const links = [...document.querySelectorAll('a[href]')]
     .filter((a) => /^https?:$/.test(a.protocol))
     .map((a) => ({ href: a.href, text: a.textContent }));
+  const alt = LangLock.pickAlternate(alternates, target)?.href;
+  // The x-default URL lets the site choose the language, so a sticky cookie can bounce it: a URL that names the target goes first.
+  const negotiates = alternates.some((a) => a.hreflang.toLowerCase() === 'x-default' && a.href === alt);
   const candidates = [
     ...new Set([
       siteRule(location.href, target),
-      LangLock.pickAlternate(alternates, target)?.href,
+      negotiates ? null : alt,
       token,
       ...LangLock.rewriteLocaleHost(location.href, target, pageLang),
+      alt,
       LangLock.pickSwitcher(links, target, pageLang, location.href),
     ]),
   ].filter((u) => u && u !== location.href && !tried.includes(u));

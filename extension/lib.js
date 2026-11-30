@@ -123,6 +123,7 @@ function pickSwitcher(links, target, pageLang, from) {
   return null;
 }
 
+// A locale host that forwards to another host can set the language cookie on the way, so navigate it itself.
 // Final URL of the first candidate that answers 2xx (HEAD, then GET) somewhere other than `from`.
 // A candidate that leads back to `from` is a dead end, except the URL token (`token`): a URL that names
 // the target language can reset a sticky site locale on a navigation, never on a fetch (cmux.com sets
@@ -136,7 +137,10 @@ async function firstReachable(candidates, from, token, get = fetch, tried = []) 
       const credentials = new URL(url).origin === new URL(from).origin ? 'include' : 'omit';
       const res = await get(url, { method, redirect: 'follow', credentials, signal: AbortSignal.timeout(4000) }).catch(() => null);
       if (res?.ok) {
-        if (res.url !== here) return tried.includes(res.url) ? url : res.url;
+        if (res.url !== here) {
+          const forwards = parseToken(new URL(url).hostname.split('.')[0]) && new URL(res.url).host !== new URL(url).host;
+          return tried.includes(res.url) || forwards ? url : res.url;
+        }
         if (url === token) sticky = url;
         break;
       }

@@ -106,6 +106,13 @@ test('a candidate that lands elsewhere still wins, and a 404 is never a target',
   assert.equal(await firstReachable(['https://x.com/de'], 'https://x.com/pl', 'https://x.com/de', get), null);
 });
 
+test('a locale host that forwards to another host is navigated itself', async () => {
+  const get = site({ 'https://en.example.com/': 'https://example.com/', 'https://www.example.com/': 'https://example.com/' });
+  const from = 'https://pl.example.com/';
+  assert.equal(await firstReachable(['https://en.example.com/'], from, null, get), 'https://en.example.com/');
+  assert.equal(await firstReachable(['https://www.example.com/'], from, null, get), 'https://example.com/');
+});
+
 test('page language: the <html lang> UI wins over user text in the target language', () => {
   assert.equal(pageLanguage('pl', 'en', 'en'), 'pl'); // Polish UI, English user-written titles
   assert.equal(pageLanguage('en', 'de', 'en'), 'de'); // a boilerplate lang="en" on a German page
