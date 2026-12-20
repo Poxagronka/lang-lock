@@ -51,3 +51,9 @@
 - `en.` forwarded cross-host to the apex and set the language cookie on the way. `firstReachable` returned the apex and lost that hop. Now a locale host that forwards to another host is navigated itself (`lib.js`).
 - Verification: unit test in `test/lib.test.js`, failed before the fix and passes after it. Live run (Playwright Chromium, target `en`, cookie `ru` set): exactly one extension redirect, to the `en.` host. Final page `lang=en`.
 - Not fixed: the tab guard is still per origin. The error-page undo in `background.js` compares origins, so it will not undo when the candidate host differs from the landing host.
+
+## Switcher menu of language codes (2026-12-20)
+
+- A page had `<html lang="pl">`, no hreflang and no locale token. Its menu listed codes (`EN`, `AR`, `FR`, `RU`) as links. The current language `PL` was a `<button>`, not a link. Result: "no candidate URL".
+- Fix: in `pickSwitcher` the target code (`en`) counts as a name when at least two links carry a language code. That set also replaces the "page links its own language by name" guard. A lone `EN` link is still not a switcher.
+- Verification: unit test in `test/lib.test.js`, failed before the fix and passes after it. Live check: Playwright Chromium, target `en`. Result: redirect to `/en/`, `lang=en`.
