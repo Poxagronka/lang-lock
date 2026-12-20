@@ -95,6 +95,8 @@ function pickAlternate(alternates, target) {
 // target language in itself or in the page language ("English", "Englisch"). Looser matches (title,
 // aria-label) led to wrong pages in research. The page must also link its own language by name ("Deutsch"),
 // so a stray link named "English" in an article is not a switcher.
+// A menu of language codes ("EN", "FR") often shows the own language on a button, not a link.
+// Then the code of the target counts, when at least two links carry a language code.
 // A switcher often links to the home page of the other version, and from a deeper page that loses the page.
 // A query that only sets the locale ("/?lang=en") is still a home link.
 // Then a home link on another origin only names that origin. The target is the deeper link to that origin,
@@ -105,8 +107,9 @@ function pickSwitcher(links, target, pageLang, from) {
   if (!parseToken(own)) return null;
   const name = (lang, locale) => new Intl.DisplayNames([locale], { type: 'language' }).of(lang).toLowerCase();
   const text = (l) => l.text.trim().toLowerCase();
-  if (!links.some((l) => text(l) === name(own, own))) return null;
-  const names = [name(to, to), name(to, own)];
+  const codes = new Set(links.map(text).filter((t) => t.length === 2 && parseToken(t)));
+  if (!links.some((l) => text(l) === name(own, own)) && codes.size < 2) return null;
+  const names = [name(to, to), name(to, own), ...(codes.size > 1 ? [to] : [])];
   const here = new URL(from);
   const homePath = (u) => /^\/([a-z]{2}([-_][a-z]{2})?\/?)?$/i.test(u.pathname);
   const isHome = (u) => homePath(u) && [...u.searchParams.keys()].every((k) => LOCALE_PARAMS.includes(k));
