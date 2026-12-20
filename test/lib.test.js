@@ -164,3 +164,12 @@ test('switcher link: exact language name, and a home link only names the host of
   // The same deeper link twice is one link.
   assert.equal(pickSwitcher([deep, deep, menu, own], 'en', 'de', from), 'https://www.example-europe.com/?pageid=173&artdetail=315');
 });
+
+test('switcher link: a menu of language codes, with the own language on a button', () => {
+  const home = 'https://www.example.pl/';
+  const codes = ['ar', 'fr', 'ru'].map((c) => ({ href: `https://www.example.pl/${c}/`, text: `\n\t ${c.toUpperCase()} ` }));
+  const en = { href: 'https://www.example.pl/en/', text: '\n\t EN ' };
+  assert.equal(pickSwitcher([en, ...codes], 'en', 'pl', home), 'https://www.example.pl/en/');
+  // A lone "EN" link is not a switcher.
+  assert.equal(pickSwitcher([en], 'en', 'pl', home), null);
+});
