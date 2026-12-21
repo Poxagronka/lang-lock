@@ -57,3 +57,11 @@
 - A page had `<html lang="pl">`, no hreflang and no locale token. Its menu listed codes (`EN`, `AR`, `FR`, `RU`) as links. The current language `PL` was a `<button>`, not a link. Result: "no candidate URL".
 - Fix: in `pickSwitcher` the target code (`en`) counts as a name when at least two links carry a language code. That set also replaces the "page links its own language by name" guard. A lone `EN` link is still not a switcher.
 - Verification: unit test in `test/lib.test.js`, failed before the fix and passes after it. Live check: Playwright Chromium, target `en`. Result: redirect to `/en/`, `lang=en`.
+
+## Hreflang to a shallower page (2026-12-21)
+
+- Symptom: a deep store page (`/store/<id>/pages/all-items.html`), target `en`. The extension went to the store root (`/store/<id>`), a different page.
+- Cause: the site points the hreflang of every sub-page of a section to the section root.
+- Fix: `dropsPage` in `lib.js`. A candidate whose path is an ancestor of the page path is dropped. Locale segments in the first two path positions do not count. It applies to hreflang and switcher candidates, not to site rules (a verified rule may map to a home page).
+- Verification: unit test in `test/lib.test.js`, failed before the fix and passes after it.
+- Not done: a live check. The site serves a captcha to Playwright.

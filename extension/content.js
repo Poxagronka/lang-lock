@@ -43,16 +43,17 @@
   const alt = LangLock.pickAlternate(alternates, target)?.href;
   // The x-default URL lets the site choose the language, so a sticky cookie can bounce it: a URL that names the target goes first.
   const negotiates = alternates.some((a) => a.hreflang.toLowerCase() === 'x-default' && a.href === alt);
+  const rule = siteRule(location.href, target);
   const candidates = [
     ...new Set([
-      siteRule(location.href, target),
+      rule,
       negotiates ? null : alt,
       token,
       ...LangLock.rewriteLocaleHost(location.href, target, pageLang),
       alt,
       LangLock.pickSwitcher(links, target, pageLang, location.href),
     ]),
-  ].filter((u) => u && u !== location.href && !tried.includes(u));
+  ].filter((u) => u && u !== location.href && !tried.includes(u) && (u === rule || !LangLock.dropsPage(location.href, u)));
   Object.assign(rec, { hreflangs: alternates.map((a) => a.hreflang), candidates });
   if (!candidates.length) return done(tried.length ? 'every candidate already tried in this tab' : 'no candidate URL');
 

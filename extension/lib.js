@@ -152,6 +152,15 @@ async function firstReachable(candidates, from, token, get = fetch, tried = []) 
   return sticky;
 }
 
-const LangLock = { primary, sameLang, pageLanguage, languageList, acceptLanguage, parseToken, rewriteLocaleUrl, rewriteLocaleHost, pickAlternate, pickSwitcher, firstReachable };
+// A candidate whose path is an ancestor of this page's path ("/store/1" from "/store/1/pages/all.html") is another,
+// shallower page: some sites point the hreflang of every sub-page to the section root. Locale segments in the first
+// two positions do not count, so "/pl/" -> "/" and "/pl/a" -> "/en/a" stay valid, but "/pl/a/b" -> "/en/" does not.
+function dropsPage(from, to) {
+  const segs = (href) => new URL(href).pathname.split('/').filter((s, i) => s && !(i <= 2 && parseToken(s)));
+  const [a, b] = [segs(to), segs(from)];
+  return a.length < b.length && a.every((s, i) => s === b[i]);
+}
+
+const LangLock = { primary, sameLang, pageLanguage, languageList, acceptLanguage, parseToken, rewriteLocaleUrl, rewriteLocaleHost, pickAlternate, pickSwitcher, firstReachable, dropsPage };
 if (typeof module === 'object') module.exports = LangLock;
 else globalThis.LangLock = LangLock;
