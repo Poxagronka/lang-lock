@@ -4,7 +4,7 @@ const LangLock = require('../extension/lib.js');
 
 globalThis.LangLock = LangLock;
 const { siteRule } = require('../extension/rules.js');
-const { acceptLanguage, languageList, rewriteLocaleUrl, pickAlternate, pickSwitcher, firstReachable, pageLanguage } = LangLock;
+const { acceptLanguage, languageList, rewriteLocaleUrl, pickAlternate, pickSwitcher, firstReachable, pageLanguage, dropsPage } = LangLock;
 
 test('Accept-Language value', () => {
   assert.equal(acceptLanguage('en'), 'en');
@@ -179,4 +179,14 @@ test('switcher link: a menu of language codes, with the own language on a button
   assert.equal(pickSwitcher([en, ...codes], 'en', 'pl', home), 'https://www.example.pl/en/');
   // A lone "EN" link is not a switcher.
   assert.equal(pickSwitcher([en], 'en', 'pl', home), null);
+});
+
+test('a candidate at an ancestor path is another, shallower page', () => {
+  assert.equal(dropsPage('https://shop.pl.example.com/store/2185038/pages/all-items.html?x=1', 'https://shop.example.com/store/2185038'), true);
+  assert.equal(dropsPage('https://example.com/pl/a/b', 'https://example.com/en/'), true);
+  assert.equal(dropsPage('https://example.com/pl/', 'https://example.com/'), false);
+  assert.equal(dropsPage('https://example.com/pl/a', 'https://example.com/en/a'), false);
+  assert.equal(dropsPage('https://example.com/a?x=1', 'https://example.com/a?x=2'), false);
+  assert.equal(dropsPage('https://example.com/', 'https://example.com/en/'), false);
+  assert.equal(dropsPage('https://example.com/de/produkte/x', 'https://example.com/en/products/x'), false);
 });
