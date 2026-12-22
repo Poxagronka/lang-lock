@@ -13,3 +13,11 @@
 - A service account works with the API once its email is added in the Developer Dashboard. Only one service account per publisher.
 - The owner Google account needs 2-step verification to publish updates.
 - cmux-cua could not drive the dashboard in Chrome Beta: AX tree has no page content, and background or foreground pixel input often did not land. Add the service account by hand.
+
+## A new permission blocks the API submit (verified 2026-12-22)
+
+- Surface: `:upload` succeeds, then `:publish` answers 400 `INVALID_ITEM_METADATA` with no field name. True cause: the new permission has no justification. The dashboard names it under "Why can't I submit?".
+- The justification field for the new permission was on the Privacy tab after the package was uploaded. `scripts/publish.mjs` does not fill it.
+- Order that works: merge (CI uploads the draft, the publish job fails), fill the Privacy tab from `store/LISTING.md`, click Save draft, then Submit for review.
+- "Web history" is ticked because the learned swaps are a list of visited sites. The user data FAQ requires disclosure "even when data is processed or stored locally on a user's device". It does not name this checkbox: the owner decided it on 2026-12-22.
+- The cmux in-app browser can drive the dashboard (`cmux browser fill`, `eval` with `click()`, `set-input-files`). The owner signs in by hand first.
