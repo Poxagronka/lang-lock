@@ -43,7 +43,7 @@ Lang Lock has one purpose: make websites show the language that the user picks. 
 
 Remote code: none. All code ships in the package.
 
-Data usage: the extension sends no user data to the developer or to third parties. On the device it stores the chosen language and the addresses of sites where a language redirect worked, with the language replacement (see `store/PRIVACY.md`). It does not sell or transfer data, and does not use data for purposes unrelated to its single purpose.
+Data usage form: tick "Web history" only, and all three certifications. The extension sends no user data to the developer or to third parties. On the device it stores the chosen language and the addresses of sites where a language redirect worked, with the language replacement (see `store/PRIVACY.md`). It does not sell or transfer data, and does not use data for purposes unrelated to its single purpose.
 
 ## Category
 
