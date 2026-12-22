@@ -65,3 +65,34 @@
 - Fix: `dropsPage` in `lib.js`. A candidate whose path is an ancestor of the page path is dropped. Locale segments in the first two path positions do not count. It applies to hreflang and switcher candidates, not to site rules (a verified rule may map to a home page).
 - Verification: unit test in `test/lib.test.js`, failed before the fix and passes after it.
 - Not done: a live check. The site serves a captcha to Playwright.
+
+## Redirect before the request (2026-12-22)
+
+Design facts:
+
+- Learned swaps are dynamic DNR rules with ids from 1000 up. The rules are the only store. Ids below 1000 are the header rules and the early rules from `rules.js`.
+- `swapRule` in `lib.js` generalises only a locale host, a path token in segment 1 or 2, and a dropped token in segment 1. A home page is learned alone. All else gives null, because one redirect proves nothing about other URLs.
+- The replaced token must name the page's own language, as in `rewriteLocaleUrl`. A host such as `my.` or a path such as `/my/` on a Polish page is a word, not Burmese.
+- The safety net also removes a rule when the translation host is dead (name not resolved, connection refused, certificate error). A built-in rule that it removed comes back at the next browser start.
+- A swap is learned after the target page loaded and `<html lang>` or the reliable text language names the target. A page that names no language confirms nothing. One live site serves its English page with `<html lang="pl">`, so it is never learned.
+- `excludedInitiatorDomains` keeps clicks inside the site out of the rule. A typed URL, a bookmark and an external link have another initiator or none.
+- `/pl` that lands on `/en/` (a trailing slash is added) is not learned: the segment count differs.
+
+Chrome behaviour (verified live with Playwright Chromium, build 1248, on 2026-12-22):
+
+- `webRequest.onBeforeRedirect` shows a DNR redirect with status line `HTTP/1.1 307 Internal Redirect`. It shows only the FIRST internal redirect of a request. Later ones are missing, but the server's own redirects all show.
+- A redirect loop ends in `onErrorOccurred` with `net::ERR_ABORTED`, not `net::ERR_TOO_MANY_REDIRECTS`. The page itself shows ERR_TOO_MANY_REDIRECTS. So the safety net detects a loop by a URL that occurs three times in the chain.
+- Chrome can retry the failed load by itself about 1 second later, as a new request that starts at the last URL of the chain.
+- An `allow` rule also switches off `modifyHeaders` rules of the same priority, not only of a lower one. The header rules have priority 2, the redirect and allow rules have priority 1.
+- At the same priority, `allow` wins over `redirect`.
+- `regexFilter` is matched against the URL with its `#fragment`. A pattern that ends in `/$` does not match `/#top`. A redirect keeps the fragment.
+- In `regexSubstitution` a group that did not match gives an empty string.
+- `queryTransform` keeps the encoding of the other parameters, but `&x` becomes `&x=`.
+- `responseStatus` of the navigation entry is already set at `document_start`.
+- The `webRequest` permission adds no install warning to `<all_urls>` (`chrome.management.getPermissionWarningsByManifest` gives the same text with and without it).
+
+Undo ping-pong:
+
+- Symptom: a search page redirected to a 429 page. The undo went back, the original page now answered 429 too, and the undo ran again and again for 15 seconds.
+- Cause: the per-tab note stayed valid after an undo. Fix: an undo removes `from` from the note, so it runs once per redirect.
+- Verification: `npm run navcheck` failed before the fix (check "an original page that is blocked too") and passes after it.

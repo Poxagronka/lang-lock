@@ -35,7 +35,7 @@ export async function setTarget(sw, lang) {
     await chrome.storage.sync.set({ lang: l });
     for (let i = 0; i < 100; i++) {
       const rules = await chrome.declarativeNetRequest.getDynamicRules();
-      const value = rules[0]?.action.requestHeaders?.[0].value;
+      const value = rules.find((r) => r.id === 1)?.action.requestHeaders?.[0].value;
       if (l === 'off' ? rules.length === 0 : value?.startsWith(l)) return;
       await sleep();
     }

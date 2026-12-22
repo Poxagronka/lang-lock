@@ -161,6 +161,58 @@ function dropsPage(from, to) {
   return a.length < b.length && a.every((s, i) => s === b[i]);
 }
 
-const LangLock = { primary, sameLang, pageLanguage, languageList, acceptLanguage, parseToken, rewriteLocaleUrl, rewriteLocaleHost, pickAlternate, pickSwitcher, firstReachable, dropsPage };
+// A learned swap as the {regexFilter, redirect} parts of a DNR rule, or null when one redirect proves nothing about
+// other URLs: a translated slug, or an unprefixed deep page that got a prefix. The parts of the URL stay literal.
+// The old token must name the page's own language (pageLang): my.example.com on a Polish page is not Burmese.
+function swapRule(from, to, target, pageLang) {
+  const [a, b] = [new URL(from), new URL(to)];
+  const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const names = (s, lang) => {
+    const tok = parseToken(s);
+    return !!tok && sameLang(tok.lang, lang);
+  };
+  const origin = `^${escape(a.origin)}`;
+  // Locale host: pl.example.com/x -> en.example.com/x.
+  if (a.host !== b.host && a.pathname + a.search === b.pathname + b.search && names(a.hostname.split('.')[0], pageLang)) {
+    return { regexFilter: `${origin}/(.*)`, redirect: { regexSubstitution: `${b.origin}/\\1` } };
+  }
+  if (a.origin === b.origin && a.search === b.search) {
+    const [old, now] = [a, b].map((u) => u.pathname.split('/'));
+    const i = old.findIndex((s, k) => s !== now[k]);
+    // Path token: /pl/x -> /en/x, /gr/el/x -> /gr/en/x.
+    if ((i === 1 || i === 2) && names(old[i], pageLang) && names(now[i], target) && old.toSpliced(i, 1, now[i]).join('/') === b.pathname) {
+      const prefix = old.slice(0, i).join('/');
+      return {
+        regexFilter: `${origin}${escape(prefix)}/${old[i]}([/?#].*)?$`,
+        redirect: { regexSubstitution: `${a.origin}${prefix}/${now[i]}\\1` },
+      };
+    }
+    // Dropped token: /pl/x -> /x, /pl -> /.
+    if (names(old[1], pageLang) && `/${old.slice(2).join('/')}` === b.pathname) {
+      return { regexFilter: `${origin}/${old[1]}(?:/(.*)|([?#].*)?)$`, redirect: { regexSubstitution: `${a.origin}/\\1\\2` } };
+    }
+  }
+  // The home page alone.
+  return a.pathname + a.search === '/' ? { regexFilter: `${origin}/$`, redirect: { url: b.href.split('#')[0] } } : null;
+}
+
+// A DNR rule that redirects a page load before the request. Links on the hosts in `except` stay as they are,
+// so a click on the site's own language switcher works.
+function redirectRule(id, { regexFilter, redirect }, except) {
+  return {
+    id,
+    priority: 1,
+    condition: {
+      regexFilter,
+      isUrlFilterCaseSensitive: true,
+      resourceTypes: ['main_frame'],
+      requestMethods: ['get'],
+      ...(except && { excludedInitiatorDomains: [...new Set(except)] }),
+    },
+    action: { type: 'redirect', redirect },
+  };
+}
+
+const LangLock = { primary, sameLang, pageLanguage, languageList, acceptLanguage, parseToken, rewriteLocaleUrl, rewriteLocaleHost, pickAlternate, pickSwitcher, firstReachable, dropsPage, swapRule, redirectRule };
 if (typeof module === 'object') module.exports = LangLock;
 else globalThis.LangLock = LangLock;
