@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const LangLock = require('../extension/lib.js');
 
 globalThis.LangLock = LangLock;
-const { siteRule } = require('../extension/rules.js');
-const { acceptLanguage, languageList, rewriteLocaleUrl, pickAlternate, pickSwitcher, firstReachable, pageLanguage, dropsPage } = LangLock;
+const { siteRule, earlyRules } = require('../extension/rules.js');
+const { acceptLanguage, languageList, rewriteLocaleUrl, pickAlternate, pickSwitcher, firstReachable, pageLanguage, dropsPage, swapRule } = LangLock;
 
 test('Accept-Language value', () => {
   assert.equal(acceptLanguage('en'), 'en');
@@ -189,4 +189,87 @@ test('a candidate at an ancestor path is another, shallower page', () => {
   assert.equal(dropsPage('https://example.com/a?x=1', 'https://example.com/a?x=2'), false);
   assert.equal(dropsPage('https://example.com/', 'https://example.com/en/'), false);
   assert.equal(dropsPage('https://example.com/de/produkte/x', 'https://example.com/en/products/x'), false);
+});
+
+// The URL that a DNR redirect rule gives for href, or null when the rule does not match.
+const applyRule = ({ regexFilter, redirect }, href) => {
+  const m = new RegExp(regexFilter).exec(href);
+  return m && (redirect.url ?? redirect.regexSubstitution.replace(/\\(\d)/g, (_, n) => m[n] ?? ''));
+};
+
+test('learned swap: a locale host moves the whole host', () => {
+  const swap = swapRule('https://pl.example.com/a?q=1#x', 'https://en.example.com/a?q=1', 'en');
+  assert.equal(applyRule(swap, 'https://pl.example.com/b/c?d=1'), 'https://en.example.com/b/c?d=1');
+  assert.equal(applyRule(swap, 'https://plxexample.com/b'), null); // The dots are literal.
+  assert.equal(swapRule('https://pl.example.com/a', 'https://en.example.com/b', 'en'), null); // Another path.
+  assert.equal(swapRule('https://pl.example.com/a?q=1', 'https://en.example.com/a', 'en'), null); // Another query.
+  assert.equal(swapRule('https://shop.example.com/a', 'https://en.example.com/a', 'en'), null); // Not a locale host.
+});
+
+test('learned swap: a path token moves the whole site under the prefix', () => {
+  const swap = swapRule('https://example.com/pl/a', 'https://example.com/en/a', 'en');
+  assert.equal(applyRule(swap, 'https://example.com/pl/b/c?d=1#e'), 'https://example.com/en/b/c?d=1#e');
+  assert.equal(applyRule(swap, 'https://example.com/pl'), 'https://example.com/en');
+  assert.equal(applyRule(swap, 'https://example.com/pl?a=1'), 'https://example.com/en?a=1');
+  for (const other of ['/plan', '/pl-PL/a', '/a/pl/b', '/PL/a', '/en/a']) assert.equal(applyRule(swap, `https://example.com${other}`), null);
+  // Segment 2: the first segment stays literal.
+  const second = swapRule('https://example.com/a.b(c)/el/x', 'https://example.com/a.b(c)/en/x', 'en');
+  assert.equal(applyRule(second, 'https://example.com/a.b(c)/el/y'), 'https://example.com/a.b(c)/en/y');
+  assert.equal(applyRule(second, 'https://example.com/aXb(c)/el/y'), null);
+  assert.equal(applyRule(second, 'https://example.com/gr/el/y'), null);
+});
+
+test('learned swap: a dropped token', () => {
+  for (const [from, to] of [['/pl/x', '/x'], ['/pl', '/'], ['/pl/', '/']]) {
+    const swap = swapRule(`https://example.com${from}`, `https://example.com${to}`, 'en');
+    assert.equal(applyRule(swap, 'https://example.com/pl/a/b?c=1'), 'https://example.com/a/b?c=1');
+    assert.equal(applyRule(swap, 'https://example.com/pl'), 'https://example.com/');
+    assert.equal(applyRule(swap, 'https://example.com/pl?c=1'), 'https://example.com/?c=1');
+    assert.equal(applyRule(swap, 'https://example.com/plan'), null);
+  }
+});
+
+test('learned swap: a home page moves alone', () => {
+  const swap = swapRule('https://example.com/', 'https://example.com/en/start#top', 'en');
+  assert.equal(applyRule(swap, 'https://example.com/'), 'https://example.com/en/start');
+  assert.equal(applyRule(swap, 'https://example.com/a'), null);
+  assert.equal(applyRule(swap, 'https://example.com/?a=1'), null);
+});
+
+test('no learned swap when one redirect proves nothing about other URLs', () => {
+  const none = (from, to, target = 'en') => assert.equal(swapRule(`https://example.com${from}`, `https://example.com${to}`, target), null);
+  none('/pl/uslugi', '/en/services'); // Translated slug.
+  none('/a', '/en/a'); // An unprefixed deep page.
+  none('/?a=1', '/en/?a=1'); // A home page with a query.
+  none('/a?hl=pl', '/a?hl=en'); // Query token.
+  none('/pl/a?x=1', '/en/a'); // Another query.
+  none('/gr/el/a', '/us/en/a'); // Two segments differ.
+  none('/pl/a', '/de/a'); // The new token is not the target.
+  none('/en/a', '/a'); // The dropped token is the target.
+  none('/shop/a', '/en/a'); // The old segment is not a locale.
+  none('/a/b/pl/c', '/a/b/en/c'); // Segment 3.
+});
+
+test('early rules come from the site rule table', () => {
+  const rules = earlyRules('en', 3);
+  assert.equal(new Set(rules.map((r) => r.id)).size, rules.length);
+  const [hl, keep, ...homes] = rules;
+  const matches = (r, href) => new RegExp(r.condition.regexFilter).test(href);
+  assert.deepEqual(hl.action.redirect.transform.queryTransform.addOrReplaceParams, [{ key: 'hl', value: 'en' }]);
+  assert.ok(matches(hl, 'https://www.google.co.uk/search?q=a'));
+  assert.ok(!matches(hl, 'https://www.google.evil/x'.replace('www.', 'www-')) && !matches(hl, 'https://example.com/?u=https://www.google.com/'));
+  assert.equal(keep.action.type, 'allow');
+  assert.ok(matches(keep, 'https://www.google.com/search?q=a&hl=de') && matches(keep, 'https://www.google.com/?hl=de'));
+  assert.ok(!matches(keep, 'https://www.google.com/search?q=hl=de') && !matches(keep, 'https://www.google.com/search?q=a#&hl=de'));
+  // Each home rule agrees with siteRule on the same URL, and never matches its own target.
+  for (const r of homes) {
+    const { url } = r.action.redirect;
+    assert.deepEqual(r.condition.excludedInitiatorDomains, [new URL(url).hostname]);
+    assert.ok(!homes.some((h) => matches(h, url)));
+  }
+  const early = (href) => homes.find((r) => matches(r, href))?.action.redirect.url ?? null;
+  for (const href of ['https://www.ing.pl/', 'https://www.santander.pl/klient-indywidualny', 'https://www.uw.edu.pl/?a=1', 'https://www.ing.pl/kredyty', 'https://ing.pl/']) {
+    assert.equal(early(href), siteRule(href, 'en'));
+  }
+  assert.equal(earlyRules('de', 3).length, 2); // The table has English versions only.
 });

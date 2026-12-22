@@ -1,10 +1,16 @@
-importScripts('lib.js');
+importScripts('lib.js', 'rules.js');
 
 const ALL_TYPES = [
   'main_frame', 'sub_frame', 'stylesheet', 'script', 'image', 'font', 'object', 'xmlhttprequest',
   'ping', 'csp_report', 'media', 'websocket', 'webtransport', 'webbundle', 'other',
 ];
 const REDIRECT_PAUSE_MS = 15000; // A tab that we just redirected is never redirected again within this window.
+const FIRST_LEARNED = 1000; // Learned swaps have ids from here up, in the order we learned them. The DNR rules are their only store.
+const MAX_LEARNED = 500; // Chrome allows 1000 regex rules.
+
+// Changes of the dynamic rules run one after another, because each one reads the rules first.
+let queue = Promise.resolve();
+const serial = (job) => (queue = queue.then(job, job));
 
 async function getLang() {
   const { lang } = await chrome.storage.sync.get('lang');
@@ -13,12 +19,13 @@ async function getLang() {
 
 // Rule 1 sets Accept-Language on every request. Rule 2 hands the language to the MAIN-world
 // navigator override through a Server-Timing response header (read synchronously at document_start).
-async function applyRules() {
+// Their priority is above the allow rule of earlyRules, which else switches them off.
+async function applyRules(keepLearned) {
   const lang = await getLang();
   const addRules = lang === 'off' ? [] : [
     {
       id: 1,
-      priority: 1,
+      priority: 2,
       condition: { resourceTypes: ALL_TYPES },
       action: {
         type: 'modifyHeaders',
@@ -27,7 +34,7 @@ async function applyRules() {
     },
     {
       id: 2,
-      priority: 1,
+      priority: 2,
       condition: { resourceTypes: ['main_frame', 'sub_frame'] },
       action: {
         type: 'modifyHeaders',
@@ -36,16 +43,19 @@ async function applyRules() {
         ],
       },
     },
+    ...earlyRules(lang, 3),
   ];
-  await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: [1, 2], addRules });
+  const old = await chrome.declarativeNetRequest.getDynamicRules();
+  const removeRuleIds = old.map((r) => r.id).filter((id) => !keepLearned || id < FIRST_LEARNED);
+  await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules });
 }
 
 chrome.runtime.onInstalled.addListener(async () => {
   const { lang } = await chrome.storage.sync.get('lang');
   if (!lang) await chrome.storage.sync.set({ lang: 'en' });
-  await applyRules();
+  await serial(() => applyRules(true));
 });
-chrome.storage.onChanged.addListener((changes) => changes.lang && applyRules());
+chrome.storage.onChanged.addListener((changes) => changes.lang && serial(() => applyRules(false)));
 
 async function redirectTarget(tabId, candidates, from, token, tried) {
   const key = `tab${tabId}`;
@@ -57,17 +67,77 @@ async function redirectTarget(tabId, candidates, from, token, tried) {
   return url;
 }
 
-// The page we redirected from, when this tab just landed on our redirect target.
+// The page we redirected from, when this tab just landed on our redirect target. Only once per redirect:
+// that page can answer with an error too.
 async function undoTarget(tabId, url) {
-  const last = (await chrome.storage.session.get(`tab${tabId}`))[`tab${tabId}`];
-  return last && new URL(last.to).origin === new URL(url).origin && Date.now() - last.at < REDIRECT_PAUSE_MS ? last.from : null;
+  const key = `tab${tabId}`;
+  const last = (await chrome.storage.session.get(key))[key];
+  if (!last?.from || new URL(last.to).origin !== new URL(url).origin || Date.now() - last.at >= REDIRECT_PAUSE_MS) return null;
+  await chrome.storage.session.set({ [key]: { at: last.at, to: last.to } });
+  return last.from;
 }
+
+// The page we redirected to has loaded in the target language: from now on, redirect such URLs before the request.
+async function learn(tab, url, target) {
+  if (tab.incognito) return;
+  const last = (await chrome.storage.session.get(`tab${tab.id}`))[`tab${tab.id}`];
+  if (!last?.from || last.to.split('#')[0] !== url.split('#')[0] || (await getLang()) !== target) return;
+  const swap = LangLock.swapRule(last.from, last.to, target);
+  const rules = await chrome.declarativeNetRequest.getDynamicRules();
+  if (!swap || rules.some((r) => r.condition.regexFilter === swap.regexFilter)) return;
+  const learned = rules.map((r) => r.id).filter((id) => id >= FIRST_LEARNED).sort((a, b) => a - b);
+  await chrome.declarativeNetRequest.updateDynamicRules({
+    removeRuleIds: learned.slice(0, Math.max(0, learned.length + 1 - MAX_LEARNED)),
+    addRules: [
+      LangLock.redirectRule((learned.at(-1) ?? FIRST_LEARNED - 1) + 1, swap, [last.from, last.to].map((u) => new URL(u).hostname)),
+    ],
+  });
+}
+
+// Safety net: no content script runs on the error page of a redirect loop, so watch the page loads that our rules
+// redirected. webRequest shows a DNR redirect as "307 Internal Redirect", but only the first one of a request.
+const chains = new Map(); // requestId -> { urls: the redirect chain, ours: a rule redirected it }
+const PAGES = { urls: ['<all_urls>'], types: ['main_frame'] };
+chrome.webRequest.onBeforeRedirect.addListener(({ requestId, url, redirectUrl, statusLine }) => {
+  const chain = chains.get(requestId) || { urls: [url], ours: false };
+  chain.urls.push(redirectUrl);
+  chain.ours ||= statusLine.includes('Internal Redirect');
+  chains.set(requestId, chain);
+}, PAGES);
+
+// Chrome reports a redirect loop as net::ERR_ABORTED, the same as a page load that the user stopped. In a loop the same
+// URL comes back again and again. One bounce is normal: the site can set its language cookie on the way.
+// An error status says nothing about "hl" (a transform rule), only about a swap.
+async function recover({ tabId, documentLifecycle, error }, urls) {
+  const suspects = error ? urls.filter((u) => urls.filter((v) => v === u).length > 2) : urls;
+  const rules = await chrome.declarativeNetRequest.getDynamicRules();
+  const bad = rules.filter(({ action, condition }) => {
+    if (action.type !== 'redirect' || (!error && action.redirect.transform)) return false;
+    return suspects.some((u) => new RegExp(condition.regexFilter).test(u));
+  });
+  if (!bad.length) return;
+  await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: bad.map((r) => r.id) });
+  if (tabId < 0 || documentLifecycle !== 'active') return; // A prerender must not move the page that the user sees.
+  // The note pauses content.js on the original page. Without "from" there is nothing to undo or to learn.
+  await chrome.storage.session.set({ [`tab${tabId}`]: { at: Date.now(), to: urls[0] } });
+  await chrome.tabs.update(tabId, { url: urls[0] });
+}
+function onEnd(details) {
+  const chain = chains.get(details.requestId);
+  chains.delete(details.requestId);
+  if (chain?.ours && (details.error || details.statusCode >= 400)) serial(() => recover(details, chain.urls));
+}
+chrome.webRequest.onCompleted.addListener(onEnd, PAGES);
+chrome.webRequest.onErrorOccurred.addListener(onEnd, PAGES);
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!sender.tab) return false;
   if (msg.type === 'redirect') redirectTarget(sender.tab.id, msg.candidates, sender.url, msg.token, msg.tried).then(sendResponse);
   else if (msg.type === 'undo') undoTarget(sender.tab.id, sender.url).then(sendResponse);
-  else return false;
+  else {
+    if (msg.type === 'landed') serial(() => learn(sender.tab, sender.url, msg.target));
+    return false;
+  }
   return true;
 });
 chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove(`tab${tabId}`));
