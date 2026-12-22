@@ -29,7 +29,7 @@ Nothing goes to the developer or to any analytics or ad service. The extension c
 
 - It sets the `Accept-Language` header to your language on requests to the sites you visit.
 - It changes some page addresses before the request: it adds your language (`hl`) to Google addresses that have none, it opens the English section for a short built-in list of home pages, and it uses the remembered replacements.
-- Before it moves a page to the site's own translation, the extension's background script sends its own status-check requests: a `HEAD` request to each candidate translated URL, then a `GET` request when the `HEAD` request fails, until one answers 2xx (at most three candidates per page). These requests carry your cookies for that site, as a normal visit does. A candidate URL comes from the page itself (its `hreflang` links or its own URL) or from a small built-in list of known translation URLs, so it can be on another domain that the page links to (for example the site's English subdomain).
+- Before it moves a page to the site's own translation, the extension's background script sends its own status-check requests: a `HEAD` request to each candidate translated URL, then a `GET` request when the `HEAD` request fails, until one answers 2xx. It can repeat the checks once on the same page. A request to the site you are on carries your cookies for that site, as a normal visit does. A request to another origin carries no cookies. A candidate URL comes from the page itself (its `hreflang` links or its own URL) or from a small built-in list of known translation URLs, so it can be on another domain that the page links to (for example the site's English subdomain).
 
 The page text sample that decides "is this page already in my language" stays on your device: Chrome's built-in `chrome.i18n.detectLanguage` runs locally.
 
@@ -39,7 +39,7 @@ The language must be set on every site you open, before the page loads. `<all_ur
 
 ## Why Lang Lock needs webRequest
 
-A remembered replacement can stop working: the site can send the browser back again and again, or answer with an error page. `webRequest` lets Lang Lock see the addresses and the result of each page load. When its own rule caused the problem, it deletes that rule and opens the original page. Lang Lock only observes. It does not block or change requests with `webRequest`, and it does not read their content. It keeps the addresses of a redirected page load in memory until that load ends, and it never stores or sends them.
+A remembered replacement can stop working: the site can send the browser back again and again, or answer with an error page. `webRequest` lets Lang Lock see the addresses and the result of each page load. When its own rule caused the problem, it deletes that rule and opens the original page. Lang Lock only observes. It does not block or change requests with `webRequest`, and it does not read their content. It keeps the addresses of a redirected page load in memory until that load ends. When it opens the original page again, it puts that address in the note per tab. It never sends them.
 
 ## Contact
 

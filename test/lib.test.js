@@ -198,22 +198,25 @@ const applyRule = ({ regexFilter, redirect }, href) => {
 };
 
 test('learned swap: a locale host moves the whole host', () => {
-  const swap = swapRule('https://pl.example.com/a?q=1#x', 'https://en.example.com/a?q=1', 'en');
+  const swap = swapRule('https://pl.example.com/a?q=1#x', 'https://en.example.com/a?q=1', 'en', 'pl');
   assert.equal(applyRule(swap, 'https://pl.example.com/b/c?d=1'), 'https://en.example.com/b/c?d=1');
   assert.equal(applyRule(swap, 'https://plxexample.com/b'), null); // The dots are literal.
-  assert.equal(swapRule('https://pl.example.com/a', 'https://en.example.com/b', 'en'), null); // Another path.
-  assert.equal(swapRule('https://pl.example.com/a?q=1', 'https://en.example.com/a', 'en'), null); // Another query.
-  assert.equal(swapRule('https://shop.example.com/a', 'https://en.example.com/a', 'en'), null); // Not a locale host.
+  assert.equal(swapRule('https://pl.example.com/a', 'https://en.example.com/b', 'en', 'pl'), null); // Another path.
+  assert.equal(swapRule('https://pl.example.com/a?q=1', 'https://en.example.com/a', 'en', 'pl'), null); // Another query.
+  assert.equal(swapRule('https://shop.example.com/a', 'https://en.example.com/a', 'en', 'pl'), null); // Not a locale host.
+  // "my" is a language code, but the page is Polish: only the home page moves.
+  const word = swapRule('https://my.example.com/', 'https://www.example.com/', 'en', 'pl');
+  assert.equal(applyRule(word, 'https://my.example.com/account'), null);
 });
 
 test('learned swap: a path token moves the whole site under the prefix', () => {
-  const swap = swapRule('https://example.com/pl/a', 'https://example.com/en/a', 'en');
+  const swap = swapRule('https://example.com/pl/a', 'https://example.com/en/a', 'en', 'pl');
   assert.equal(applyRule(swap, 'https://example.com/pl/b/c?d=1#e'), 'https://example.com/en/b/c?d=1#e');
   assert.equal(applyRule(swap, 'https://example.com/pl'), 'https://example.com/en');
   assert.equal(applyRule(swap, 'https://example.com/pl?a=1'), 'https://example.com/en?a=1');
   for (const other of ['/plan', '/pl-PL/a', '/a/pl/b', '/PL/a', '/en/a']) assert.equal(applyRule(swap, `https://example.com${other}`), null);
   // Segment 2: the first segment stays literal.
-  const second = swapRule('https://example.com/a.b(c)/el/x', 'https://example.com/a.b(c)/en/x', 'en');
+  const second = swapRule('https://example.com/a.b(c)/el/x', 'https://example.com/a.b(c)/en/x', 'en', 'el');
   assert.equal(applyRule(second, 'https://example.com/a.b(c)/el/y'), 'https://example.com/a.b(c)/en/y');
   assert.equal(applyRule(second, 'https://example.com/aXb(c)/el/y'), null);
   assert.equal(applyRule(second, 'https://example.com/gr/el/y'), null);
@@ -221,7 +224,7 @@ test('learned swap: a path token moves the whole site under the prefix', () => {
 
 test('learned swap: a dropped token', () => {
   for (const [from, to] of [['/pl/x', '/x'], ['/pl', '/'], ['/pl/', '/']]) {
-    const swap = swapRule(`https://example.com${from}`, `https://example.com${to}`, 'en');
+    const swap = swapRule(`https://example.com${from}`, `https://example.com${to}`, 'en', 'pl');
     assert.equal(applyRule(swap, 'https://example.com/pl/a/b?c=1'), 'https://example.com/a/b?c=1');
     assert.equal(applyRule(swap, 'https://example.com/pl'), 'https://example.com/');
     assert.equal(applyRule(swap, 'https://example.com/pl?c=1'), 'https://example.com/?c=1');
@@ -230,22 +233,23 @@ test('learned swap: a dropped token', () => {
 });
 
 test('learned swap: a home page moves alone', () => {
-  const swap = swapRule('https://example.com/', 'https://example.com/en/start#top', 'en');
+  const swap = swapRule('https://example.com/', 'https://example.com/en/start#top', 'en', 'pl');
   assert.equal(applyRule(swap, 'https://example.com/'), 'https://example.com/en/start');
   assert.equal(applyRule(swap, 'https://example.com/a'), null);
   assert.equal(applyRule(swap, 'https://example.com/?a=1'), null);
 });
 
 test('no learned swap when one redirect proves nothing about other URLs', () => {
-  const none = (from, to, target = 'en') => assert.equal(swapRule(`https://example.com${from}`, `https://example.com${to}`, target), null);
+  const none = (from, to, pageLang = 'pl') => assert.equal(swapRule(`https://example.com${from}`, `https://example.com${to}`, 'en', pageLang), null);
   none('/pl/uslugi', '/en/services'); // Translated slug.
   none('/a', '/en/a'); // An unprefixed deep page.
   none('/?a=1', '/en/?a=1'); // A home page with a query.
   none('/a?hl=pl', '/a?hl=en'); // Query token.
   none('/pl/a?x=1', '/en/a'); // Another query.
-  none('/gr/el/a', '/us/en/a'); // Two segments differ.
+  none('/gr/el/a', '/us/en/a', 'el'); // Two segments differ.
   none('/pl/a', '/de/a'); // The new token is not the target.
   none('/en/a', '/a'); // The dropped token is the target.
+  none('/my/', '/'); // "my" is a word here: the page is Polish, not Burmese.
   none('/shop/a', '/en/a'); // The old segment is not a locale.
   none('/a/b/pl/c', '/a/b/en/c'); // Segment 3.
 });

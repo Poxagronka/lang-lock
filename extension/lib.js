@@ -163,23 +163,24 @@ function dropsPage(from, to) {
 
 // A learned swap as the {regexFilter, redirect} parts of a DNR rule, or null when one redirect proves nothing about
 // other URLs: a translated slug, or an unprefixed deep page that got a prefix. The parts of the URL stay literal.
-function swapRule(from, to, target) {
+// The old token must name the page's own language (pageLang): my.example.com on a Polish page is not Burmese.
+function swapRule(from, to, target, pageLang) {
   const [a, b] = [new URL(from), new URL(to)];
   const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const isLocale = (s, isTarget) => {
+  const names = (s, lang) => {
     const tok = parseToken(s);
-    return !!tok && sameLang(tok.lang, target) === isTarget;
+    return !!tok && sameLang(tok.lang, lang);
   };
   const origin = `^${escape(a.origin)}`;
   // Locale host: pl.example.com/x -> en.example.com/x.
-  if (a.host !== b.host && a.pathname + a.search === b.pathname + b.search && isLocale(a.hostname.split('.')[0], false)) {
+  if (a.host !== b.host && a.pathname + a.search === b.pathname + b.search && names(a.hostname.split('.')[0], pageLang)) {
     return { regexFilter: `${origin}/(.*)`, redirect: { regexSubstitution: `${b.origin}/\\1` } };
   }
   if (a.origin === b.origin && a.search === b.search) {
     const [old, now] = [a, b].map((u) => u.pathname.split('/'));
     const i = old.findIndex((s, k) => s !== now[k]);
     // Path token: /pl/x -> /en/x, /gr/el/x -> /gr/en/x.
-    if ((i === 1 || i === 2) && isLocale(old[i], false) && isLocale(now[i], true) && old.toSpliced(i, 1, now[i]).join('/') === b.pathname) {
+    if ((i === 1 || i === 2) && names(old[i], pageLang) && names(now[i], target) && old.toSpliced(i, 1, now[i]).join('/') === b.pathname) {
       const prefix = old.slice(0, i).join('/');
       return {
         regexFilter: `${origin}${escape(prefix)}/${old[i]}([/?#].*)?$`,
@@ -187,7 +188,7 @@ function swapRule(from, to, target) {
       };
     }
     // Dropped token: /pl/x -> /x, /pl -> /.
-    if (isLocale(old[1], false) && `/${old.slice(2).join('/')}` === b.pathname) {
+    if (names(old[1], pageLang) && `/${old.slice(2).join('/')}` === b.pathname) {
       return { regexFilter: `${origin}/${old[1]}(?:/(.*)|([?#].*)?)$`, redirect: { regexSubstitution: `${a.origin}/\\1\\2` } };
     }
   }

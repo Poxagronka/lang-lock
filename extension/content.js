@@ -53,7 +53,7 @@
       ]),
     ].filter((u) => u && u !== location.href && !tried.includes(u) && (u === rule || !LangLock.dropsPage(location.href, u)));
     Object.assign(rec, { hreflangs: alts.map((a) => a.hreflang), candidates });
-    const url = candidates.length && (await chrome.runtime.sendMessage({ type: 'redirect', candidates, token, tried }));
+    const url = candidates.length && (await chrome.runtime.sendMessage({ type: 'redirect', candidates, token, tried, pageLang }));
     if (!url) return false;
     sessionStorage.setItem(GUARD, JSON.stringify([...tried, url]));
     await done(`redirect to ${url}`);

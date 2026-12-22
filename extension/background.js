@@ -55,15 +55,16 @@ chrome.runtime.onInstalled.addListener(async () => {
   if (!lang) await chrome.storage.sync.set({ lang: 'en' });
   await serial(() => applyRules(true));
 });
+chrome.runtime.onStartup.addListener(() => serial(() => applyRules(true))); // Brings back a built-in rule that recover() removed.
 chrome.storage.onChanged.addListener((changes) => changes.lang && serial(() => applyRules(false)));
 
-async function redirectTarget(tabId, candidates, from, token, tried) {
+async function redirectTarget(tabId, { candidates, token, tried, pageLang }, from) {
   const key = `tab${tabId}`;
   const now = Date.now();
   const last = (await chrome.storage.session.get(key))[key];
   if (last && new URL(last.to).origin === new URL(from).origin && now - last.at < REDIRECT_PAUSE_MS) return null;
   const url = await LangLock.firstReachable(candidates, from, token, fetch, tried);
-  if (url) await chrome.storage.session.set({ [key]: { at: now, from, to: url } });
+  if (url) await chrome.storage.session.set({ [key]: { at: now, from, to: url, pageLang } });
   return url;
 }
 
@@ -82,7 +83,7 @@ async function learn(tab, url, target) {
   if (tab.incognito) return;
   const last = (await chrome.storage.session.get(`tab${tab.id}`))[`tab${tab.id}`];
   if (!last?.from || last.to.split('#')[0] !== url.split('#')[0] || (await getLang()) !== target) return;
-  const swap = LangLock.swapRule(last.from, last.to, target);
+  const swap = LangLock.swapRule(last.from, last.to, target, last.pageLang);
   const rules = await chrome.declarativeNetRequest.getDynamicRules();
   if (!swap || rules.some((r) => r.condition.regexFilter === swap.regexFilter)) return;
   const learned = rules.map((r) => r.id).filter((id) => id >= FIRST_LEARNED).sort((a, b) => a - b);
@@ -107,12 +108,13 @@ chrome.webRequest.onBeforeRedirect.addListener(({ requestId, url, redirectUrl, s
 
 // Chrome reports a redirect loop as net::ERR_ABORTED, the same as a page load that the user stopped. In a loop the same
 // URL comes back again and again. One bounce is normal: the site can set its language cookie on the way.
-// An error status says nothing about "hl" (a transform rule), only about a swap.
+// An error status or a dead host says nothing about "hl" (a transform rule), only about a swap.
 async function recover({ tabId, documentLifecycle, error }, urls) {
-  const suspects = error ? urls.filter((u) => urls.filter((v) => v === u).length > 2) : urls;
+  const dead = !error || /NAME_NOT_RESOLVED|CONNECTION_REFUSED|ERR_CERT_/.test(error);
+  const suspects = dead ? urls : urls.filter((u) => urls.filter((v) => v === u).length > 2);
   const rules = await chrome.declarativeNetRequest.getDynamicRules();
   const bad = rules.filter(({ action, condition }) => {
-    if (action.type !== 'redirect' || (!error && action.redirect.transform)) return false;
+    if (action.type !== 'redirect' || (dead && action.redirect.transform)) return false;
     return suspects.some((u) => new RegExp(condition.regexFilter).test(u));
   });
   if (!bad.length) return;
@@ -132,7 +134,7 @@ chrome.webRequest.onErrorOccurred.addListener(onEnd, PAGES);
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!sender.tab) return false;
-  if (msg.type === 'redirect') redirectTarget(sender.tab.id, msg.candidates, sender.url, msg.token, msg.tried).then(sendResponse);
+  if (msg.type === 'redirect') redirectTarget(sender.tab.id, msg, sender.url).then(sendResponse);
   else if (msg.type === 'undo') undoTarget(sender.tab.id, sender.url).then(sendResponse);
   else {
     if (msg.type === 'landed') serial(() => learn(sender.tab, sender.url, msg.target));

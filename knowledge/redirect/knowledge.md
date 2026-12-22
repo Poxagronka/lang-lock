@@ -72,6 +72,8 @@ Design facts:
 
 - Learned swaps are dynamic DNR rules with ids from 1000 up. The rules are the only store. Ids below 1000 are the header rules and the early rules from `rules.js`.
 - `swapRule` in `lib.js` generalises only a locale host, a path token in segment 1 or 2, and a dropped token in segment 1. A home page is learned alone. All else gives null, because one redirect proves nothing about other URLs.
+- The replaced token must name the page's own language, as in `rewriteLocaleUrl`. A host such as `my.` or a path such as `/my/` on a Polish page is a word, not Burmese.
+- The safety net also removes a rule when the translation host is dead (name not resolved, connection refused, certificate error). A built-in rule that it removed comes back at the next browser start.
 - A swap is learned after the target page loaded and `<html lang>` or the reliable text language names the target. A page that names no language confirms nothing. One live site serves its English page with `<html lang="pl">`, so it is never learned.
 - `excludedInitiatorDomains` keeps clicks inside the site out of the rule. A typed URL, a bookmark and an external link have another initiator or none.
 - `/pl` that lands on `/en/` (a trailing slash is added) is not learned: the segment count differs.

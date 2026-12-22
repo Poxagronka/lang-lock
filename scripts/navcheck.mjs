@@ -53,7 +53,7 @@ const check = (label, ok, detail = '') => {
   if (!ok) failed++;
   console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${ok ? '' : ` | ${JSON.stringify(detail)}`}`);
 };
-const { ctx, sw } = await launch([`--host-resolver-rules=MAP *.test 127.0.0.1:${port}`]);
+const { ctx, sw } = await launch([`--host-resolver-rules=MAP en.dead.test ~NOTFOUND, MAP *.test 127.0.0.1:${port}`]);
 
 // Part 1: navigator.language.
 await setTarget(sw, LANG);
@@ -134,10 +134,10 @@ await open('http://slow.test/page');
 await until(() => page.url().endsWith('/en/page'));
 const slow = log.find((l) => l.line === 'GET slow.test/en/page')?.at - log[0].at;
 check('<html lang> without a second signal waits for the slow path', slow >= 1500, { slow, lines: lines() });
-await open('http://silent.test/pl/a');
+await open('http://silent.test/a');
 await sw.evaluate(async () => {
-  const tab = (await chrome.tabs.query({})).find((t) => t.url === 'http://silent.test/pl/a');
-  await chrome.storage.session.set({ [`tab${tab.id}`]: { at: Date.now(), from: 'http://silent.test/de/a', to: tab.url } });
+  const tab = (await chrome.tabs.query({})).find((t) => t.url === 'http://silent.test/a');
+  await chrome.storage.session.set({ [`tab${tab.id}`]: { at: Date.now(), from: 'http://silent.test/pl/a', to: tab.url, pageLang: 'pl' } });
 });
 await page.waitForTimeout(QUIET_MS);
 check('a page that names no language confirms nothing', !(await learned()).some((r) => r.includes('silent')), await learned());
@@ -148,13 +148,23 @@ for (const [host, label] of [['loop.test', 'a redirect loop'], ['gone.test', 'a 
   const n = (await learned()).length;
   check(`${host}: learned`, await learns(`http://${host}/pl/a`, n + 1), await learned());
   broken = true;
-  await open(`http://${host}/pl/b`);
+  navs = [];
+  await page.goto(`http://${host}/pl/b`).catch(() => {}); // The same tab: the undo note of /pl/a must not win.
   const back = await until(async () => page.url() === `http://${host}/pl/b` && (await page.title().then(() => page.locator('html').getAttribute('lang')).catch(() => '')) === 'pl');
   const settled = navs.length;
   await page.waitForTimeout(QUIET_MS);
   check(`${label} goes back to the original page and stays`, back && page.url() === `http://${host}/pl/b` && navs.length === settled, navs);
   check(`${label} removes the rule`, (await learned()).length === n, await learned());
 }
+
+const hosts = await learned();
+await sw.evaluate(async () => {
+  const swap = LangLock.swapRule('http://pl.dead.test/a', 'http://en.dead.test/a', 'en', 'pl');
+  await chrome.declarativeNetRequest.updateDynamicRules({ addRules: [LangLock.redirectRule(1099, swap)] });
+});
+await open('http://pl.dead.test/pl/b');
+check('a dead translation host goes back to the original page', await until(() => page.url() === 'http://pl.dead.test/pl/b'), navs);
+check('a dead translation host removes the rule', (await learned()).join() === hosts.join(), await learned());
 
 await open('http://www.google.test/search?q=a');
 check('search URL gets hl before the request', lines().join() === 'GET www.google.test/search?q=a&hl=en' && log[0].language === 'en', log);
@@ -167,7 +177,7 @@ check('an error status does not remove the hl rule', lines()[0] === 'GET www.goo
 
 // Calls into the service worker for what a page cannot trigger here.
 await sw.evaluate(async () => {
-  await chrome.storage.session.set({ tab999: { at: Date.now(), from: 'http://private.test/pl/a', to: 'http://private.test/en/a' } });
+  await chrome.storage.session.set({ tab999: { at: Date.now(), from: 'http://private.test/pl/a', to: 'http://private.test/en/a', pageLang: 'pl' } });
   await learn({ id: 999, incognito: true }, 'http://private.test/en/a', 'en');
 });
 check('an incognito tab learns nothing', !(await learned()).some((r) => r.includes('private')), await learned());
