@@ -306,3 +306,25 @@ test('early rules come from the site rule table', () => {
   }
   assert.equal(earlyRules('de', 3).length, 2); // The table has English versions only.
 });
+
+test('site of a host', () => {
+  const { siteOf } = LangLock;
+  assert.equal(siteOf('www.example.com'), 'example.com');
+  assert.equal(siteOf('pl.shop.com'), 'shop.com');
+  assert.equal(siteOf('example.com'), 'example.com');
+  assert.equal(siteOf('www.example.co.uk'), 'example.co.uk');
+  assert.equal(siteOf('a.b.example.com.au'), 'example.com.au');
+  assert.equal(siteOf('www.example.de'), 'example.de');
+  assert.equal(siteOf('co.uk'), 'co.uk');
+  assert.equal(siteOf('localhost'), 'localhost');
+  assert.equal(siteOf('127.0.0.1'), '127.0.0.1');
+  assert.equal(siteOf('[::1]'), '[::1]');
+});
+
+test('an excluded site covers its subdomains only', () => {
+  const { isExcluded } = LangLock;
+  assert.equal(isExcluded('example.com', ['example.com']), true);
+  assert.equal(isExcluded('pl.example.com', ['example.com']), true);
+  assert.equal(isExcluded('badexample.com', ['example.com']), false);
+  assert.equal(isExcluded('example.com', []), false);
+});

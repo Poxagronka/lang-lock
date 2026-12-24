@@ -24,6 +24,10 @@ Pick a language in the popup (or "Off"). Lang Lock then works in four layers:
 
    A learned rule does not apply to a click inside the site, so the rule never rewrites the site's own language switcher. The rules stay in the browser (at most 500, never from incognito). A language change or "Off" deletes them. When a rule leads to a redirect loop or to an error status, the service worker sees it through `webRequest`, removes the rule and opens the original URL.
 
+### Switch it off on one site
+
+The popup has a "Disable on <site>" button for the site of the current tab. The site is the last two labels of the host, or three for hosts such as `example.co.uk`. Its subdomains count too. On an excluded site Lang Lock does nothing: `content.js` stops at once, and two DNR `allow` rules of priority 3 (one for requests to the site, one for requests that its pages start) switch off the header rules and the redirect rules. The list stays in `chrome.storage.sync`. The same button reads "Enable on <site>" and takes the site back. Both reload the tab.
+
 ### How the MAIN world learns the language
 
 The MAIN world has no `chrome.storage`, and the value must be known synchronously, before page scripts run. The second DNR rule appends `Server-Timing: langlock;desc="<tags>"` to every `main_frame` and `sub_frame` response. `nav.js` reads it with `performance.getEntriesByType('navigation')[0].serverTiming`. `npm run navcheck` proves it: an inline `<head>` script sees the new value on secure and insecure http pages, in iframes, on pages with their own `Server-Timing`, on pages from the HTTP cache (DNR still applies) and after a language change. No cookie is used, so the site server never sees the value.

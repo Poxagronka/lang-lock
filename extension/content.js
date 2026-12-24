@@ -5,7 +5,8 @@
   const LOG_SIZE = 50;
   const GUARD = `langlock:${location.href}`;
   if (window.top !== window) return;
-  const { lang: target = 'en', debug } = await chrome.storage.sync.get(['lang', 'debug']);
+  const { lang: target = 'en', debug, excluded = [] } = await chrome.storage.sync.get(['lang', 'debug', 'excluded']);
+  if (LangLock.isExcluded(location.hostname, excluded)) return; // The user switched Lang Lock off on this site.
   const rec = { at: new Date().toISOString(), url: location.href, target };
   // With "Debug log" on in the popup, keep why this page was or was not redirected. It never leaves the device.
   const done = async (result) => {

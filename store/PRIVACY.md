@@ -12,6 +12,8 @@ Debug log is an option in the popup, and it is off by default. When you turn it 
 
 **Your language.** The language you pick in the popup (for example `en` or `off`). Chrome keeps it in `chrome.storage.sync`, so it follows your Chrome profile if you turn on Chrome sync.
 
+**Sites where Lang Lock is off.** The sites that you exclude with the "Disable on <site>" button in the popup, for example `example.com`. Chrome keeps this list in `chrome.storage.sync`, so it follows your Chrome profile if you turn on Chrome sync. Lang Lock never sends it. Click "Enable on <site>" to remove a site.
+
 **Sites where a redirect worked.** When Lang Lock moves you to a site's own translation and that page loads in your language, it can remember the replacement. The next visit then opens the translation at once. It remembers:
 
 - the site address and the language part to replace, for example "on `https://shop.example`, replace `/pl/` with `/en/`". When the language is the second part of the path, the first part is stored too (for example `/gr/el/`),

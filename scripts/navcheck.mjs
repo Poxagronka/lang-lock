@@ -191,6 +191,26 @@ await open('http://new.test/pl/a');
 await until(async () => (await learned()).some((r) => r.includes('new')));
 const full = await learned();
 check('the oldest learned rule goes after 500', full.length === 500 && full.some((r) => r.includes('new')) && !full.some((r) => r.includes('path')), full.length);
+
+// A site excluded in the popup: no redirect, no header, no navigator override. Removed from the list, it works again.
+const exclude = (list) =>
+  sw.evaluate(async (l) => {
+    await chrome.storage.sync.set({ excluded: l });
+    for (let i = 0; i < 100; i++) {
+      if ((await chrome.declarativeNetRequest.getDynamicRules()).some((r) => r.id === 998) === l.length > 0) return;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new Error('rules not applied');
+  }, list);
+await exclude(['skip.test']);
+await open('http://www.skip.test/page');
+await page.waitForTimeout(QUIET_MS);
+const nav = await page.evaluate(() => navigator.language);
+check('an excluded site is not redirected and gets no header', page.url() === 'http://www.skip.test/page' && log[0].language !== 'en' && nav !== 'en', { url: page.url(), log, nav });
+check('excluding a site keeps the learned rules', (await learned()).length === 500, (await learned()).length);
+await exclude([]);
+await open('http://www.skip.test/page');
+check('after the site leaves the list, the redirect happens again', (await until(() => page.url() === 'http://www.skip.test/en/page')) && log[0].language === 'en', [page.url(), log]);
 await setTarget(sw, 'fr');
 check('a language change clears the learned rules', await until(async () => (await learned()).length === 0), await learned());
 await setTarget(sw, 'off');
