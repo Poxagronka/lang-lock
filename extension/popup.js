@@ -12,6 +12,23 @@ TAGS.map((t) => [names.of(t), t])
 chrome.storage.sync.get('lang').then(({ lang }) => (select.value = lang || 'en'));
 select.addEventListener('change', () => chrome.storage.sync.set({ lang: select.value }));
 
+// Exclude the site of the current tab from all of Lang Lock's work, or take it back. The reload shows the change.
+const siteButton = document.getElementById('site');
+chrome.tabs.query({ active: true, currentWindow: true }).then(async ([tab]) => {
+  if (!/^https?:/.test(tab?.url || '')) return;
+  const site = LangLock.siteOf(new URL(tab.url).hostname);
+  let { excluded = [] } = await chrome.storage.sync.get('excluded');
+  const show = () => (siteButton.textContent = `${excluded.includes(site) ? 'Enable' : 'Disable'} on ${site}`);
+  show();
+  siteButton.hidden = false;
+  siteButton.addEventListener('click', async () => {
+    excluded = excluded.includes(site) ? excluded.filter((s) => s !== site) : [...excluded, site];
+    await chrome.storage.sync.set({ excluded });
+    show();
+    chrome.tabs.reload(tab.id);
+  });
+});
+
 // Debug log: off by default. Records stay in chrome.storage.local until it is turned off.
 const debug = document.getElementById('debug');
 const copy = document.getElementById('copy');

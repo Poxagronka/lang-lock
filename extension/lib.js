@@ -229,6 +229,20 @@ function redirectRule(id, { regexFilter, redirect }, except) {
   };
 }
 
-const LangLock = { primary, sameLang, pageLanguage, languageList, acceptLanguage, parseToken, rewriteLocaleUrl, rewriteLocaleHost, pickAlternate, pickSwitcher, firstReachable, dropsPage, describesPage, swapRule, redirectRule };
+// The site that a user excludes in the popup: the registrable part of a host, by a short rule and no suffix list.
+// An IP address or a one-label host is the site itself. "www.example.co.uk" -> "example.co.uk".
+function siteOf(hostname) {
+  const labels = hostname.split('.');
+  if (labels.length < 3 || /^[\d.]+$|:/.test(hostname)) return hostname;
+  const second = /^[a-z]{2}$/.test(labels.at(-1)) && /^(co|com|org|net|gov|edu|ac)$/.test(labels.at(-2));
+  return labels.slice(second ? -3 : -2).join('.');
+}
+
+// True when the host is an excluded site or one of its subdomains.
+function isExcluded(hostname, list) {
+  return list.some((site) => hostname === site || hostname.endsWith(`.${site}`));
+}
+
+const LangLock = { primary, sameLang, pageLanguage, languageList, acceptLanguage, parseToken, rewriteLocaleUrl, rewriteLocaleHost, pickAlternate, pickSwitcher, firstReachable, dropsPage, describesPage, swapRule, redirectRule, siteOf, isExcluded };
 if (typeof module === 'object') module.exports = LangLock;
 else globalThis.LangLock = LangLock;

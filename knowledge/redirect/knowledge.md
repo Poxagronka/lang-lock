@@ -107,3 +107,8 @@ Undo ping-pong:
 - Symptom: a search page redirected to a 429 page. The undo went back, the original page now answered 429 too, and the undo ran again and again for 15 seconds.
 - Cause: the per-tab note stayed valid after an undo. Fix: an undo removes `from` from the note, so it runs once per redirect.
 - Verification: `npm run navcheck` failed before the fix (check "an original page that is blocked too") and passes after it.
+
+## Excluded sites (2026-12-24)
+
+- Two `allow` rules of priority 3 (ids 998 and 999, one on `requestDomains`, one on `initiatorDomains`) switch off the header rules of priority 2. Verified with `npm run navcheck`: with the rules, the server gets the browser's own `Accept-Language` and `navigator.language` is not overridden. Without them (content-script check only), the server gets `en` and `navigator.language` is `en`.
+- So the content-script check alone stops the redirect but not the header or the navigator override. Both parts are needed.

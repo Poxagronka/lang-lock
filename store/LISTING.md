@@ -21,7 +21,7 @@ Pick a language in the popup. Lang Lock then:
 
 It never guesses URLs, never clicks on the page and never translates text. A site with no translation stays as it is.
 
-Choose "Off" to stop all of it.
+Choose "Off" to stop all of it. To stop it on one site only, click "Disable on <site>" in the popup. Click "Enable on <site>" to take the site back.
 
 No account, no server, no analytics. Lang Lock remembers the sites where it switched the language, only on your device and never from an incognito window. It sends this list to nobody. Change the language or choose "Off" to delete it.
 

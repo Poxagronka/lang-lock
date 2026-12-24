@@ -22,6 +22,7 @@ async function getLang() {
 // Their priority is above the allow rule of earlyRules, which else switches them off.
 async function applyRules(keepLearned) {
   const lang = await getLang();
+  const { excluded = [] } = await chrome.storage.sync.get('excluded');
   const addRules = lang === 'off' ? [] : [
     {
       id: 1,
@@ -44,6 +45,14 @@ async function applyRules(keepLearned) {
       },
     },
     ...earlyRules(lang, 3),
+    // The sites excluded in the popup. An allow rule of a higher priority switches off the header rules (priority 2)
+    // and the redirect rules (priority 1), for the site's own pages and for the requests that they start.
+    ...(excluded.length
+      ? [
+        { id: 998, priority: 3, condition: { requestDomains: excluded, resourceTypes: ALL_TYPES }, action: { type: 'allow' } },
+        { id: 999, priority: 3, condition: { initiatorDomains: excluded, resourceTypes: ALL_TYPES }, action: { type: 'allow' } },
+      ]
+      : []),
   ];
   const old = await chrome.declarativeNetRequest.getDynamicRules();
   const removeRuleIds = old.map((r) => r.id).filter((id) => !keepLearned || id < FIRST_LEARNED);
@@ -56,7 +65,10 @@ chrome.runtime.onInstalled.addListener(async () => {
   await serial(() => applyRules(true));
 });
 chrome.runtime.onStartup.addListener(() => serial(() => applyRules(true))); // Brings back a built-in rule that recover() removed.
-chrome.storage.onChanged.addListener((changes) => changes.lang && serial(() => applyRules(false)));
+chrome.storage.onChanged.addListener((changes) => {
+  if (changes.lang) serial(() => applyRules(false));
+  else if (changes.excluded) serial(() => applyRules(true));
+});
 
 async function redirectTarget(tabId, { candidates, token, tried, pageLang }, from) {
   const key = `tab${tabId}`;

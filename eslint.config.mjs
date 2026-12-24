@@ -8,7 +8,7 @@ export default [
   js.configs.recommended,
   { files: ['extension/**/*.js'], languageOptions: { sourceType: 'script', globals: { ...browser, module: 'readonly' } } },
   // Globals that lib.js and rules.js define for the scripts loaded after them.
-  { files: ['extension/{background,content,rules}.js'], languageOptions: { globals: { LangLock: 'readonly' } } },
+  { files: ['extension/{background,content,popup,rules}.js'], languageOptions: { globals: { LangLock: 'readonly' } } },
   { files: ['extension/content.js'], languageOptions: { globals: { siteRule: 'readonly' } } },
   { files: ['extension/background.js'], languageOptions: { globals: { earlyRules: 'readonly' } } },
   { files: ['test/**/*.js'], languageOptions: { sourceType: 'commonjs', globals: globals.node } },
