@@ -126,6 +126,12 @@ function pickSwitcher(links, target, pageLang, from) {
   return null;
 }
 
+// Same origin and pathname, with one trailing slash ignored.
+const samePath = (a, b) => {
+  const key = (href) => ((u) => u.origin + u.pathname.replace(/(.)\/$/, '$1'))(new URL(href));
+  return key(a) === key(b);
+};
+
 // A locale host that forwards to another host can set the language cookie on the way, so navigate it itself.
 // Final URL of the first candidate that answers 2xx (HEAD, then GET) somewhere other than `from`.
 // A redirect to the path of `from` with another query also leads back: a geo redirect sends the visitor to the
@@ -134,12 +140,6 @@ function pickSwitcher(links, target, pageLang, from) {
 // the target language can reset a sticky site locale on a navigation, never on a fetch (cmux.com sets
 // its NEXT_LOCALE cookie only for Sec-Fetch-Dest: document). Then the token itself is the target.
 // A candidate that ends on a `tried` URL stays itself: its own hop can set the cookie that the tried URL needs.
-// Same origin and pathname, with one trailing slash ignored.
-const samePath = (a, b) => {
-  const key = (href) => ((u) => u.origin + u.pathname.replace(/(.)\/$/, '$1'))(new URL(href));
-  return key(a) === key(b);
-};
-
 async function firstReachable(candidates, from, token, get = fetch, tried = []) {
   const here = from.split('#')[0];
   let sticky = null;
