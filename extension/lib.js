@@ -148,7 +148,7 @@ async function firstReachable(candidates, from, token, get = fetch, tried = []) 
       const credentials = new URL(url).origin === new URL(from).origin ? 'include' : 'omit';
       const res = await get(url, { method, redirect: 'follow', credentials, signal: AbortSignal.timeout(4000) }).catch(() => null);
       if (res?.ok) {
-        const back = res.url === here || (res.url !== url && samePath(res.url, from));
+        const back = res.url === here || (res.url !== url.split('#')[0] && samePath(res.url, from));
         if (!back) {
           const forwards = parseToken(new URL(url).hostname.split('.')[0]) && new URL(res.url).host !== new URL(url).host;
           return tried.includes(res.url) || forwards ? url : res.url;

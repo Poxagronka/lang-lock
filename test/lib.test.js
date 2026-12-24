@@ -215,6 +215,9 @@ test('a candidate redirected to this page with another query leads back here', a
   // A candidate on this path that answers itself is another page: the query sets the language.
   const own = site({ 'https://x.example/p?lang=en': 'https://x.example/p?lang=en' });
   assert.equal(await firstReachable(['https://x.example/p?lang=en'], 'https://x.example/p?lang=pl', null, own), 'https://x.example/p?lang=en');
+  // A fetch drops the #fragment of the candidate: that is no redirect.
+  const hash = site({ 'https://x.example/p?lang=en#top': 'https://x.example/p?lang=en' });
+  assert.equal(await firstReachable(['https://x.example/p?lang=en#top'], 'https://x.example/p?lang=pl', null, hash), 'https://x.example/p?lang=en');
 });
 
 // The URL that a DNR redirect rule gives for href, or null when the rule does not match.
