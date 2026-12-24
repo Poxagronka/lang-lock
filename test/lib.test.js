@@ -4,7 +4,7 @@ const LangLock = require('../extension/lib.js');
 
 globalThis.LangLock = LangLock;
 const { siteRule, earlyRules } = require('../extension/rules.js');
-const { acceptLanguage, languageList, rewriteLocaleUrl, pickAlternate, pickSwitcher, firstReachable, pageLanguage, dropsPage, swapRule } = LangLock;
+const { acceptLanguage, languageList, rewriteLocaleUrl, pickAlternate, pickSwitcher, firstReachable, pageLanguage, dropsPage, describesPage, swapRule } = LangLock;
 
 test('Accept-Language value', () => {
   assert.equal(acceptLanguage('en'), 'en');
@@ -189,6 +189,32 @@ test('a candidate at an ancestor path is another, shallower page', () => {
   assert.equal(dropsPage('https://example.com/a?x=1', 'https://example.com/a?x=2'), false);
   assert.equal(dropsPage('https://example.com/', 'https://example.com/en/'), false);
   assert.equal(dropsPage('https://example.com/de/produkte/x', 'https://example.com/en/products/x'), false);
+});
+
+test('hreflang describes the page only when its own-language alternate is this page', () => {
+  // A shop checkout: the hreflang points to the mobile hosts of another page, and the en URL drops the query.
+  const from = 'https://www.shop.example/p/trade/confirm.html?ids=1';
+  const alts = [
+    { hreflang: 'en', href: 'https://m.shop.example/p/trade/confirm.html' },
+    { hreflang: 'pl', href: 'https://m.pl.shop.example/p/trade/confirm.html' },
+  ];
+  assert.equal(describesPage(alts, from, 'pl'), false);
+  const own = [
+    { hreflang: 'en', href: 'https://www.shop.example/en/p' },
+    { hreflang: 'pl-PL', href: 'https://www.shop.example/p/?ids=2' },
+  ];
+  assert.equal(describesPage(own, 'https://www.shop.example/p?ids=1', 'pl'), true);
+  assert.equal(describesPage([{ hreflang: 'en', href: 'https://www.shop.example/en/p' }], from, 'pl'), true);
+});
+
+test('a candidate redirected to this page with another query leads back here', async () => {
+  // A geo redirect: the en home page sends a Polish visitor back to the Polish home page with a new query.
+  const from = 'https://pl.shop.example/?aff=1';
+  const get = site({ 'https://www.shop.example/': 'https://pl.shop.example/?gatewayAdapt=x' });
+  assert.equal(await firstReachable(['https://www.shop.example/'], from, null, get), null);
+  // A candidate on this path that answers itself is another page: the query sets the language.
+  const own = site({ 'https://x.example/p?lang=en': 'https://x.example/p?lang=en' });
+  assert.equal(await firstReachable(['https://x.example/p?lang=en'], 'https://x.example/p?lang=pl', null, own), 'https://x.example/p?lang=en');
 });
 
 // The URL that a DNR redirect rule gives for href, or null when the rule does not match.

@@ -128,10 +128,18 @@ function pickSwitcher(links, target, pageLang, from) {
 
 // A locale host that forwards to another host can set the language cookie on the way, so navigate it itself.
 // Final URL of the first candidate that answers 2xx (HEAD, then GET) somewhere other than `from`.
+// A redirect to the path of `from` with another query also leads back: a geo redirect sends the visitor to the
+// same page and drops its query. A candidate on that path that answers itself is another page ("?lang=en").
 // A candidate that leads back to `from` is a dead end, except the URL token (`token`): a URL that names
 // the target language can reset a sticky site locale on a navigation, never on a fetch (cmux.com sets
 // its NEXT_LOCALE cookie only for Sec-Fetch-Dest: document). Then the token itself is the target.
 // A candidate that ends on a `tried` URL stays itself: its own hop can set the cookie that the tried URL needs.
+// Same origin and pathname, with one trailing slash ignored.
+const samePath = (a, b) => {
+  const key = (href) => ((u) => u.origin + u.pathname.replace(/(.)\/$/, '$1'))(new URL(href));
+  return key(a) === key(b);
+};
+
 async function firstReachable(candidates, from, token, get = fetch, tried = []) {
   const here = from.split('#')[0];
   let sticky = null;
@@ -140,7 +148,8 @@ async function firstReachable(candidates, from, token, get = fetch, tried = []) 
       const credentials = new URL(url).origin === new URL(from).origin ? 'include' : 'omit';
       const res = await get(url, { method, redirect: 'follow', credentials, signal: AbortSignal.timeout(4000) }).catch(() => null);
       if (res?.ok) {
-        if (res.url !== here) {
+        const back = res.url === here || (res.url !== url && samePath(res.url, from));
+        if (!back) {
           const forwards = parseToken(new URL(url).hostname.split('.')[0]) && new URL(res.url).host !== new URL(url).host;
           return tried.includes(res.url) || forwards ? url : res.url;
         }
@@ -150,6 +159,13 @@ async function firstReachable(candidates, from, token, get = fetch, tried = []) 
     }
   }
   return sticky;
+}
+
+// The hreflang set describes this page unless it has alternates in the page language and none of them is this
+// page: some sites put the hreflang of another page (mobile hosts, no query) on a checkout page.
+function describesPage(alternates, href, pageLang) {
+  const own = alternates.filter((a) => sameLang(a.hreflang, pageLang));
+  return !own.length || own.some((a) => samePath(a.href, href));
 }
 
 // A candidate whose path is an ancestor of this page's path ("/store/1" from "/store/1/pages/all.html") is another,
@@ -213,6 +229,6 @@ function redirectRule(id, { regexFilter, redirect }, except) {
   };
 }
 
-const LangLock = { primary, sameLang, pageLanguage, languageList, acceptLanguage, parseToken, rewriteLocaleUrl, rewriteLocaleHost, pickAlternate, pickSwitcher, firstReachable, dropsPage, swapRule, redirectRule };
+const LangLock = { primary, sameLang, pageLanguage, languageList, acceptLanguage, parseToken, rewriteLocaleUrl, rewriteLocaleHost, pickAlternate, pickSwitcher, firstReachable, dropsPage, describesPage, swapRule, redirectRule };
 if (typeof module === 'object') module.exports = LangLock;
 else globalThis.LangLock = LangLock;

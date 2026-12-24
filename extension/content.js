@@ -38,7 +38,8 @@
   const redirect = async (pageLang, links) => {
     const alts = alternates();
     const token = LangLock.rewriteLocaleUrl(location.href, target, pageLang);
-    const alt = LangLock.pickAlternate(alts, target)?.href;
+    // An hreflang set of another page would lose this page (a checkout and its query): skip it.
+    const alt = LangLock.describesPage(alts, location.href, pageLang) ? LangLock.pickAlternate(alts, target)?.href : null;
     // The x-default URL lets the site choose the language, so a sticky cookie can bounce it: a URL that names the target goes first.
     const negotiates = alts.some((a) => a.hreflang.toLowerCase() === 'x-default' && a.href === alt);
     const rule = siteRule(location.href, target);

@@ -66,6 +66,17 @@
 - Verification: unit test in `test/lib.test.js`, failed before the fix and passes after it.
 - Not done: a live check. The site serves a captcha to Playwright.
 
+## Hreflang of another page, and a geo bounce with a new query (2026-12-24)
+
+- Symptom 1: a checkout page of a marketplace (`/p/trade/confirm.html?ids=1`, page language pl). The extension went to the en hreflang URL on a mobile host. That URL has no query, so the checkout broke.
+- Cause 1: the hreflang set describes another page. The pl alternate is a mobile host, not this page.
+- Fix 1: `describesPage` in `lib.js`. When some alternate is in the page language and none of them has the origin and path of this page, `redirect()` in `content.js` skips the hreflang alternate. One trailing slash does not count.
+- Symptom 2: a home page with a query (`pl.` host, `?aff=1`). The en candidate redirected by geo to the same `pl.` home page with another query. The tab moved there and lost its params.
+- Cause 2: `firstReachable` compared the full final URL to `from`, so the new query made it a different page.
+- Fix 2: a redirected candidate that ends on the origin and path of `from` also leads back to `from`. It follows the same branch: the URL token stays sticky, any other candidate is a dead end. A candidate on that path that answers itself (`?lang=en`) still wins.
+- Verification: unit tests in `test/lib.test.js`, failed before the fix and pass after it.
+- Not done: a live check.
+
 ## Redirect before the request (2026-12-22)
 
 Design facts:
